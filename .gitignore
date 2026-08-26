@@ -1,0 +1,18 @@
+# Go
+/backend/api
+/backend/auth-lab
+*.exe
+*.test
+
+# env
+.env
+
+# Node / Vite
+node_modules/
+dist/
+*.local
+
+# Editor
+.DS_Store
+.idea/
+.vscode/
