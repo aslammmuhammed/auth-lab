@@ -18,8 +18,6 @@ var (
 	ErrInvalidInput = errors.New("invalid input")
 )
 
-// Input structs are the service's own contract. The handler translates HTTP
-// request bodies into these, so the service never sees gin.Context.
 type CreateTaskInput struct {
 	Title       string
 	Description string
@@ -31,7 +29,6 @@ type UpdateTaskInput struct {
 	Status      *string
 }
 
-// TaskService holds business rules: validation, defaults, orchestration.
 type TaskService struct {
 	repo *repository.TaskRepository
 }
@@ -40,19 +37,21 @@ func NewTaskService(repo *repository.TaskRepository) *TaskService {
 	return &TaskService{repo: repo}
 }
 
-func (s *TaskService) List() ([]models.Task, error) {
-	return s.repo.List()
+// Every method now takes ownerID (the authenticated user) so business logic is
+// always scoped to the caller. The handler pulls ownerID off the gin context.
+func (s *TaskService) List(ownerID uuid.UUID) ([]models.Task, error) {
+	return s.repo.List(ownerID)
 }
 
-func (s *TaskService) Get(id uuid.UUID) (*models.Task, error) {
-	task, err := s.repo.GetByID(id)
+func (s *TaskService) Get(ownerID, id uuid.UUID) (*models.Task, error) {
+	task, err := s.repo.GetByID(ownerID, id)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrTaskNotFound
 	}
 	return task, err
 }
 
-func (s *TaskService) Create(in CreateTaskInput) (*models.Task, error) {
+func (s *TaskService) Create(ownerID uuid.UUID, in CreateTaskInput) (*models.Task, error) {
 	title := strings.TrimSpace(in.Title)
 	if title == "" {
 		return nil, ErrInvalidInput
@@ -62,6 +61,7 @@ func (s *TaskService) Create(in CreateTaskInput) (*models.Task, error) {
 		Title:       title,
 		Description: in.Description,
 		Status:      models.StatusTodo,
+		OwnerID:     ownerID, // stamp the creator
 	}
 	if err := s.repo.Create(task); err != nil {
 		return nil, err
@@ -69,8 +69,8 @@ func (s *TaskService) Create(in CreateTaskInput) (*models.Task, error) {
 	return task, nil
 }
 
-func (s *TaskService) Update(id uuid.UUID, in UpdateTaskInput) (*models.Task, error) {
-	task, err := s.Get(id)
+func (s *TaskService) Update(ownerID, id uuid.UUID, in UpdateTaskInput) (*models.Task, error) {
+	task, err := s.Get(ownerID, id) // 404s if it isn't the caller's task
 	if err != nil {
 		return nil, err
 	}
@@ -98,9 +98,9 @@ func (s *TaskService) Update(id uuid.UUID, in UpdateTaskInput) (*models.Task, er
 	return task, nil
 }
 
-func (s *TaskService) Delete(id uuid.UUID) error {
-	if _, err := s.Get(id); err != nil {
-		return err // surfaces ErrTaskNotFound instead of silently deleting nothing
+func (s *TaskService) Delete(ownerID, id uuid.UUID) error {
+	if _, err := s.Get(ownerID, id); err != nil {
+		return err
 	}
-	return s.repo.Delete(id)
+	return s.repo.Delete(ownerID, id)
 }

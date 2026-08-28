@@ -10,7 +10,6 @@ import (
 	"gorm.io/gorm"
 )
 
-// Connect opens the pool. GORM lazily manages connections under the hood.
 func Connect(cfg *config.Config) *gorm.DB {
 	db, err := gorm.Open(postgres.Open(cfg.DBDSN), &gorm.Config{})
 	if err != nil {
@@ -19,10 +18,11 @@ func Connect(cfg *config.Config) *gorm.DB {
 	return db
 }
 
-// Migrate creates/updates tables to match the models. In Phase 1 & 2 we'll add
-// User, Role, Permission and the join tables to this call.
+// Migrate reconciles tables to the models. ORDER MATTERS: User is listed before
+// Task because Task now has a foreign key (owner_id) referencing users.id — the
+// users table must exist first.
 func Migrate(db *gorm.DB) {
-	if err := db.AutoMigrate(&models.Task{}); err != nil {
+	if err := db.AutoMigrate(&models.User{}, &models.Task{}); err != nil {
 		log.Fatalf("failed to run migrations: %v", err)
 	}
 }

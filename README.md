@@ -91,10 +91,10 @@ curl -X POST localhost:8080/api/tasks -H 'Content-Type: application/json' \
 
 ## The learning roadmap
 
-### Phase 0 — CRUD, no auth ✅ (you are here)
+### Phase 0 — CRUD, no auth ✅
 Tasks: list / create / update / delete. Layered backend, React SPA.
 
-### Phase 1 — Authentication
+### Phase 1 — Authentication ✅ (you are here)
 - `users` table: `id`, `email` (unique), `password_hash`, `created_at`.
 - **Hash passwords with bcrypt** (`golang.org/x/crypto/bcrypt`) — never store plaintext.
 - `POST /api/auth/register`, `POST /api/auth/login` → returns a **JWT**.
@@ -102,6 +102,29 @@ Tasks: list / create / update / delete. Layered backend, React SPA.
   and puts the user id on the gin context. Tasks routes get wrapped in it.
 - Tasks gain an `owner_id` foreign key → a user only sees their own tasks.
 - **Key idea:** *authentication = "who are you?"* — proven by the token.
+
+**Testing Phase 1 with curl:**
+```bash
+# 1. Register
+curl -sX POST localhost:8080/api/auth/register \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"a@b.com","password":"password123"}'
+
+# 2. Login — grab the token
+TOKEN=$(curl -sX POST localhost:8080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"a@b.com","password":"password123"}' | jq -r .token)
+
+# 3. Call a protected route WITHOUT the token -> 401
+curl -i localhost:8080/api/tasks
+
+# 4. Call it WITH the token -> 200, only your tasks
+curl localhost:8080/api/tasks -H "Authorization: Bearer $TOKEN"
+
+# 5. Who am I?
+curl localhost:8080/api/auth/me -H "Authorization: Bearer $TOKEN"
+```
+
 
 ### Phase 2 — Authorization (RBAC)
 The classic role-based access control schema:

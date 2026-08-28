@@ -10,14 +10,12 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// New builds the HTTP engine and registers routes. In Phase 1 we'll add
-// /api/auth/register + /api/auth/login here, and wrap /api/tasks in an auth
-// middleware. In Phase 2 we'll add permission-checking middleware per route.
-func New(taskHandler *handler.TaskHandler) *gin.Engine {
+// New builds the HTTP engine and registers routes. authMW is the RequireAuth
+// middleware, built in main and passed in so the router doesn't need to know
+// about the TokenManager.
+func New(taskHandler *handler.TaskHandler, authHandler *handler.AuthHandler, authMW gin.HandlerFunc) *gin.Engine {
 	r := gin.Default() // Logger + Recovery middleware
 
-	// The React dev server runs on :5173 and calls the API cross-origin.
-	// (We also set a Vite proxy, but CORS keeps direct calls working too.)
 	r.Use(cors.New(cors.Config{
 		AllowOrigins:     []string{"http://localhost:5173"},
 		AllowMethods:     []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
@@ -32,7 +30,18 @@ func New(taskHandler *handler.TaskHandler) *gin.Engine {
 
 	api := r.Group("/api")
 	{
-		tasks := api.Group("/tasks")
+		// Public auth endpoints — you can't require a token to GET a token.
+		authGroup := api.Group("/auth")
+		{
+			authGroup.POST("/register", authHandler.Register)
+			authGroup.POST("/login", authHandler.Login)
+			authGroup.GET("/me", authMW, authHandler.Me) // this one IS protected
+		}
+
+		// Protected: applying authMW to the group means every task route runs
+		// through RequireAuth first. This single line is the payoff of the
+		// layering — the task handlers didn't need to learn anything about JWTs.
+		tasks := api.Group("/tasks", authMW)
 		{
 			tasks.GET("", taskHandler.List)
 			tasks.POST("", taskHandler.Create)
