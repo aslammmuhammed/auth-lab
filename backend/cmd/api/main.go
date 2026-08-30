@@ -11,32 +11,47 @@ import (
 	"auth-lab/internal/repository"
 	"auth-lab/internal/router"
 	"auth-lab/internal/service"
+
+	"github.com/gin-gonic/gin"
 )
 
-// main is the composition root: the ONE place where concrete layers are wired
-// together. Phase 1 adds the auth stack (token manager, user repo, auth service,
-// auth handler, auth middleware) alongside the existing task stack.
+// main is the composition root. Phase 2 adds the RBAC pieces: role repo, admin
+// stack, the seeder, and a requirePerm factory that turns a permission name into
+// a RequirePermission middleware.
 func main() {
 	cfg := config.Load()
 
 	db := database.Connect(cfg)
 	database.Migrate(db)
+	database.Seed(db, cfg.AdminEmail, cfg.AdminPassword) // idempotent RBAC seed
 
-	// Shared auth primitive: signs and verifies JWTs.
 	tokenManager := auth.NewTokenManager(cfg.JWTSecret, cfg.JWTTTL)
 
-	// Auth stack.
+	// Repositories.
 	userRepo := repository.NewUserRepository(db)
-	authSvc := service.NewAuthService(userRepo, tokenManager)
+	roleRepo := repository.NewRoleRepository(db)
+	taskRepo := repository.NewTaskRepository(db)
+
+	// Auth stack.
+	authSvc := service.NewAuthService(userRepo, roleRepo, tokenManager)
 	authHandler := handler.NewAuthHandler(authSvc)
 	authMW := middleware.RequireAuth(tokenManager)
 
+	// requirePerm(p) -> middleware that 403s unless the caller holds p.
+	// userRepo satisfies middleware.PermissionLoader (has GetPermissions).
+	requirePerm := func(permission string) gin.HandlerFunc {
+		return middleware.RequirePermission(userRepo, permission)
+	}
+
+	// Admin stack.
+	adminSvc := service.NewAdminService(userRepo, roleRepo)
+	adminHandler := handler.NewAdminHandler(adminSvc)
+
 	// Task stack.
-	taskRepo := repository.NewTaskRepository(db)
 	taskSvc := service.NewTaskService(taskRepo)
 	taskHandler := handler.NewTaskHandler(taskSvc)
 
-	r := router.New(taskHandler, authHandler, authMW)
+	r := router.New(taskHandler, authHandler, adminHandler, authMW, requirePerm)
 
 	log.Printf("API listening on :%s", cfg.Port)
 	if err := r.Run(":" + cfg.Port); err != nil {

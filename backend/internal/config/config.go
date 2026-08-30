@@ -14,16 +14,22 @@ type Config struct {
 	DBDSN     string
 	JWTSecret string        // signs/verifies JWTs (Phase 1)
 	JWTTTL    time.Duration // how long a token stays valid
+
+	// Bootstrap admin, seeded on startup (Phase 2).
+	AdminEmail    string
+	AdminPassword string
 }
 
 func Load() *Config {
 	_ = godotenv.Load() // fine if the file doesn't exist
 
 	return &Config{
-		Port:      getEnv("PORT", "8080"),
-		DBDSN:     getEnv("DB_DSN", "host=localhost user=postgres password=postgres dbname=authlab port=5432 sslmode=disable"),
-		JWTSecret: getEnv("JWT_SECRET", "dev-only-secret-change-me"),
-		JWTTTL:    time.Duration(getEnvInt("JWT_TTL_MINUTES", 60)) * time.Minute,
+		Port:          getEnv("PORT", "8080"),
+		DBDSN:         getEnv("DB_DSN", "host=localhost user=postgres password=postgres dbname=authlab port=5432 sslmode=disable"),
+		JWTSecret:     getEnv("JWT_SECRET", "dev-only-secret-change-me"),
+		JWTTTL:        time.Duration(getEnvInt("JWT_TTL_MINUTES", 60)) * time.Minute,
+		AdminEmail:    getEnv("ADMIN_EMAIL", "admin@authlab.local"),
+		AdminPassword: getEnv("ADMIN_PASSWORD", "admin1234"),
 	}
 }
 

@@ -84,5 +84,13 @@ func (h *AuthHandler) Me(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, user)
+
+	perms, err := h.svc.GetPermissions(userID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	// user (with roles) + the flattened permission list the FE will key its UI off.
+	c.JSON(http.StatusOK, gin.H{"user": user, "permissions": perms})
 }

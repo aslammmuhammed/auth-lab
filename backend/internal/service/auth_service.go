@@ -20,11 +20,12 @@ var (
 
 type AuthService struct {
 	users  *repository.UserRepository
+	roles  *repository.RoleRepository
 	tokens *auth.TokenManager
 }
 
-func NewAuthService(users *repository.UserRepository, tokens *auth.TokenManager) *AuthService {
-	return &AuthService{users: users, tokens: tokens}
+func NewAuthService(users *repository.UserRepository, roles *repository.RoleRepository, tokens *auth.TokenManager) *AuthService {
+	return &AuthService{users: users, roles: roles, tokens: tokens}
 }
 
 // Register creates a new account with a hashed password.
@@ -50,6 +51,15 @@ func (s *AuthService) Register(email, password string) (*models.User, error) {
 
 	user := &models.User{Email: email, PasswordHash: hash}
 	if err := s.users.Create(user); err != nil {
+		return nil, err
+	}
+
+	// Grant the default role (member). Users are never created role-less.
+	role, err := s.roles.GetByName(models.DefaultRole)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.users.AddRole(user, role); err != nil {
 		return nil, err
 	}
 	return user, nil
@@ -81,11 +91,19 @@ func (s *AuthService) Login(email, password string) (*models.User, string, error
 	return user, token, nil
 }
 
-// GetByID backs the /me endpoint once a token has been verified.
+// GetByID backs the /me endpoint once a token has been verified. The user comes
+// back with roles preloaded (see UserRepository.GetByID).
 func (s *AuthService) GetByID(id uuid.UUID) (*models.User, error) {
 	user, err := s.users.GetByID(id)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrUserNotFound
 	}
 	return user, err
+}
+
+// GetPermissions returns the flattened permission names for a user, so /me can
+// tell the frontend what the current user is allowed to do (Phase 3 uses this
+// to hide/show buttons — while the backend still enforces every check).
+func (s *AuthService) GetPermissions(id uuid.UUID) ([]string, error) {
+	return s.users.GetPermissions(id)
 }

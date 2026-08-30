@@ -94,7 +94,7 @@ curl -X POST localhost:8080/api/tasks -H 'Content-Type: application/json' \
 ### Phase 0 — CRUD, no auth ✅
 Tasks: list / create / update / delete. Layered backend, React SPA.
 
-### Phase 1 — Authentication ✅ (you are here)
+### Phase 1 — Authentication ✅
 - `users` table: `id`, `email` (unique), `password_hash`, `created_at`.
 - **Hash passwords with bcrypt** (`golang.org/x/crypto/bcrypt`) — never store plaintext.
 - `POST /api/auth/register`, `POST /api/auth/login` → returns a **JWT**.
@@ -126,7 +126,7 @@ curl localhost:8080/api/auth/me -H "Authorization: Bearer $TOKEN"
 ```
 
 
-### Phase 2 — Authorization (RBAC)
+### Phase 2 — Authorization (RBAC) ✅ (you are here)
 The classic role-based access control schema:
 
 ```
@@ -148,6 +148,40 @@ role_permissions(role_id, perm_id)    -- many-to-many
   `task:read`.
 - **Key idea:** *authorization = "what are you allowed to do?"* — `401` (not
   authenticated) vs `403` (authenticated but not permitted).
+
+On startup the app **seeds** the permissions, the three roles, their
+permission sets, and a bootstrap admin (`ADMIN_EMAIL`/`ADMIN_PASSWORD`). New
+registrations get the `member` role automatically.
+
+**Testing Phase 2 with curl** (see 401 vs 403 vs 200):
+```bash
+# A normal user (gets the 'member' role on register)
+curl -sX POST localhost:8080/api/auth/register -H 'Content-Type: application/json' \
+  -d '{"email":"member@b.com","password":"password123"}'
+MEMBER=$(curl -sX POST localhost:8080/api/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"member@b.com","password":"password123"}' | jq -r .token)
+
+# The seeded admin
+ADMIN=$(curl -sX POST localhost:8080/api/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"admin@authlab.local","password":"admin1234"}' | jq -r .token)
+
+# member can create a task (has task:create) -> 201
+curl -sX POST localhost:8080/api/tasks -H "Authorization: Bearer $MEMBER" \
+  -H 'Content-Type: application/json' -d '{"title":"mine"}'
+
+# member hitting an admin route (lacks user:read) -> 403 Forbidden
+curl -i localhost:8080/api/admin/users -H "Authorization: Bearer $MEMBER"
+
+# admin hitting the same route -> 200 with the user list
+curl -s localhost:8080/api/admin/users -H "Authorization: Bearer $ADMIN" | jq
+
+# /me shows your roles + permissions (drives the Phase 3 UI)
+curl -s localhost:8080/api/auth/me -H "Authorization: Bearer $MEMBER" | jq
+```
+
+To watch the **viewer** case (read-only): register a user, have the admin
+assign them `viewer` and remove `member`, then confirm `GET /api/tasks` works
+but `POST` returns 403.
 
 ### Phase 3 — Frontend consumes auth
 - Login page → stores the JWT (in memory + `localStorage` to survive refresh).
