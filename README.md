@@ -126,7 +126,7 @@ curl localhost:8080/api/auth/me -H "Authorization: Bearer $TOKEN"
 ```
 
 
-### Phase 2 — Authorization (RBAC) ✅ (you are here)
+### Phase 2 — Authorization (RBAC) ✅
 The classic role-based access control schema:
 
 ```
@@ -183,7 +183,7 @@ To watch the **viewer** case (read-only): register a user, have the admin
 assign them `viewer` and remove `member`, then confirm `GET /api/tasks` works
 but `POST` returns 403.
 
-### Phase 3 — Frontend consumes auth
+### Phase 3 — Frontend consumes auth ✅ (you are here)
 - Login page → stores the JWT (in memory + `localStorage` to survive refresh).
 - `api/client.ts` attaches `Authorization: Bearer <token>` to every request and
   redirects to login on a `401`.
@@ -191,6 +191,24 @@ but `POST` returns 403.
 - `<Protected>` route wrapper redirects unauthenticated users.
 - **Role-based UI:** hide the Delete button unless the user has `task:delete`
   (while the backend *still* enforces it — the UI is convenience, not security).
+
+**Frontend structure (`frontend/src/`):**
+```
+api/client.ts        single fetch wrapper: attaches Bearer token, auto-logout on 401
+auth/AuthContext.tsx token in localStorage; user+permissions rehydrated from /me on boot
+routes/ProtectedRoute.tsx  redirects to /login (or home if missing a permission)
+components/NavBar.tsx  shows Admin link only if user has user:read
+pages/  LoginPage, RegisterPage, TasksPage (perm-gated), AdminPage (perm-gated)
+```
+
+**Demo flow** (backend on :8080, `npm run dev` on :5173):
+1. Register at `/register` → auto-logged in as a **member** → create/toggle/delete tasks.
+2. Log out, log in as the seeded admin (`admin@authlab.local` / `admin1234`) → the
+   **Admin** link appears → open `/admin`, assign/remove roles.
+3. Assign a user the **viewer** role (and remove member): they can see tasks but the
+   create form and delete buttons disappear — and the API 403s if forced.
+4. **Prove UI ≠ security:** as a member, use browser devtools/Burp to fake extra
+   permissions in the `/me` response — buttons appear, but every action still 403s.
 
 ---
 

@@ -1,15 +1,47 @@
-import TasksPage from './pages/TasksPage'
+import { Navigate, Route, Routes } from 'react-router-dom'
 
-// Phase 0 has a single page. In Phase 3 this becomes a react-router tree with a
-// <Login> route and a <Protected> wrapper around <TasksPage>.
+import { NavBar } from './components/NavBar'
+import { AdminPage } from './pages/AdminPage'
+import { LoginPage } from './pages/LoginPage'
+import { RegisterPage } from './pages/RegisterPage'
+import TasksPage from './pages/TasksPage'
+import { ProtectedRoute } from './routes/ProtectedRoute'
+
+// The route table is the frontend's map of public vs protected screens, mirror-
+// ing the backend's public vs authMW/requirePerm routes.
 export default function App() {
   return (
-    <div className="container">
-      <header>
-        <h1>Auth Lab</h1>
-        <p className="subtitle">Phase 0 — Tasks CRUD, no auth yet.</p>
-      </header>
-      <TasksPage />
-    </div>
+    <>
+      <NavBar />
+      <div className="container">
+        <Routes>
+          {/* Public */}
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+
+          {/* Protected — must be logged in */}
+          <Route
+            path="/"
+            element={
+              <ProtectedRoute>
+                <TasksPage />
+              </ProtectedRoute>
+            }
+          />
+
+          {/* Protected + permission — must also hold user:read */}
+          <Route
+            path="/admin"
+            element={
+              <ProtectedRoute permission="user:read">
+                <AdminPage />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </div>
+    </>
   )
 }

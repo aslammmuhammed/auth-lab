@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+
 import { api } from '../api/client'
+import { useAuth } from '../auth/AuthContext'
 import type { Task, TaskStatus } from '../types'
 
-// Clicking a task's status chip cycles it: todo -> in_progress -> done -> todo.
 const nextStatus: Record<TaskStatus, TaskStatus> = {
   todo: 'in_progress',
   in_progress: 'done',
@@ -11,6 +12,13 @@ const nextStatus: Record<TaskStatus, TaskStatus> = {
 }
 
 export default function TasksPage() {
+  const { hasPermission } = useAuth()
+  // Gate the UI on the same permissions the backend enforces. A viewer (only
+  // task:read) sees the list but none of the write controls.
+  const canCreate = hasPermission('task:create')
+  const canUpdate = hasPermission('task:update')
+  const canDelete = hasPermission('task:delete')
+
   const [tasks, setTasks] = useState<Task[]>([])
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -66,33 +74,37 @@ export default function TasksPage() {
 
   return (
     <section>
-      <form className="create-form" onSubmit={handleCreate}>
-        <input
-          placeholder="Task title"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-        />
-        <input
-          placeholder="Description (optional)"
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-        />
-        <button type="submit">Add task</button>
-      </form>
+      <h2>Your tasks</h2>
+
+      {canCreate ? (
+        <form className="create-form" onSubmit={handleCreate}>
+          <input placeholder="Task title" value={title} onChange={(e) => setTitle(e.target.value)} />
+          <input
+            placeholder="Description (optional)"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+          />
+          <button type="submit">Add task</button>
+        </form>
+      ) : (
+        <p className="muted">You have read-only access (no task:create).</p>
+      )}
 
       {error && <p className="error">Error: {error}</p>}
+
       {loading ? (
         <p>Loading…</p>
       ) : tasks.length === 0 ? (
-        <p className="muted">No tasks yet. Add one above.</p>
+        <p className="muted">No tasks yet.</p>
       ) : (
         <ul className="task-list">
           {tasks.map((task) => (
             <li key={task.id} className="task">
               <button
                 className={`status status-${task.status}`}
-                onClick={() => handleCycleStatus(task)}
-                title="Click to change status"
+                onClick={() => canUpdate && handleCycleStatus(task)}
+                disabled={!canUpdate}
+                title={canUpdate ? 'Click to change status' : 'No task:update permission'}
               >
                 {task.status.replace('_', ' ')}
               </button>
@@ -100,9 +112,11 @@ export default function TasksPage() {
                 <strong>{task.title}</strong>
                 {task.description && <span className="muted"> — {task.description}</span>}
               </div>
-              <button className="delete" onClick={() => handleDelete(task.id)}>
-                ✕
-              </button>
+              {canDelete && (
+                <button className="delete" onClick={() => handleDelete(task.id)} title="Delete">
+                  ✕
+                </button>
+              )}
             </li>
           ))}
         </ul>
